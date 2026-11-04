@@ -23,7 +23,11 @@ module GmailSearchSyntax
         raise GmailSearchSyntax::EmptyQueryError, "Query cannot be empty"
       end
 
-      children.first
+      # A token the grammar has no use for (a stray parenthesis, a colon
+      # after a space) ends an expression; whatever follows is still part of
+      # the query, so the pieces are joined the way adjacent terms are.
+      return children.first if children.length == 1
+      AST::And.new(children.flat_map { |child| child.is_a?(AST::And) ? child.operands : [child] })
     end
 
     private
@@ -171,7 +175,8 @@ module GmailSearchSyntax
     end
 
     def parse_operator_or_text
-      word = current_token.value
+      word_token = current_token
+      word = word_token.value
 
       if OPERATORS.include?(word.downcase) && peek_token&.type == :colon
         operator_name = word.downcase
@@ -183,7 +188,28 @@ module GmailSearchSyntax
       end
 
       advance
-      AST::LooseWord.new(word)
+      AST::LooseWord.new(glued_text(word_token))
+    end
+
+    # A word that is not an operator keeps whatever is glued to it through
+    # colons, so "http://example.com", "10:30" and "foo:bar" are searched as
+    # typed, the way Gmail does. A colon followed by whitespace is a
+    # separator: "foo: bar" is "foo" and "bar".
+    def glued_text(word_token)
+      text = word_token.value.to_s
+      cursor = word_token.position + text.length
+      while current_token&.type == :colon && current_token.position == cursor
+        advance
+        cursor += 1
+        text += ":"
+        piece_token = current_token
+        break unless piece_token && %i[word email number date relative_time].include?(piece_token.type) && piece_token.position == cursor
+        piece = piece_token.value.to_s
+        text += piece
+        cursor += piece.length
+        advance
+      end
+      text.sub(/:+\z/, "")
     end
 
     def parse_operator_value

@@ -38,6 +38,9 @@ module GmailSearchSyntax
 
         break if @position >= @input.length
 
+        # Every token made in this pass starts here; a value read right
+        # after an operator's colon records its own start below.
+        @token_start = @position
         char = current_char
 
         case char
@@ -79,6 +82,7 @@ module GmailSearchSyntax
           # After a colon following an operator word, read the value including hyphens
           # Gmail: label:foo-bar → operator "label" with value "foo-bar"
           if in_operator_context? && @position < @input.length && current_char !~ /[\s(){}]/
+            @token_start = @position
             read_operator_value
           end
         else
@@ -86,6 +90,7 @@ module GmailSearchSyntax
         end
       end
 
+      @token_start = @position
       add_token(:eof, nil)
       @tokens
     end
@@ -110,8 +115,10 @@ module GmailSearchSyntax
       end
     end
 
+    # Tokens carry the offset they start at, so the parser can tell "foo:bar"
+    # from "foo: bar".
     def add_token(type, value)
-      @tokens << Token.new(type, value, @position)
+      @tokens << Token.new(type, value, @token_start || @position)
     end
 
     # Check if we're in operator context (last non-colon token is an operator word)

@@ -892,4 +892,18 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal "storage", ast.operands[1].operands[3].value
     assert_equal "cloud", ast.operands[1].operands[4].value
   end
+
+  def test_unknown_operator_is_searched_as_typed
+    assert_equal LooseWord.new("foo:bar"), GmailSearchSyntax.parse!("foo:bar")
+    assert_equal And.new([LooseWord.new("foo:bar"), LooseWord.new("baz")]), GmailSearchSyntax.parse!("foo:bar baz")
+    assert_equal LooseWord.new("http://x.y/z"), GmailSearchSyntax.parse!("http://x.y/z")
+    assert_equal LooseWord.new("a:b:c"), GmailSearchSyntax.parse!("a:b:c")
+    assert_equal And.new([LooseWord.new("foo"), LooseWord.new("bar")]), GmailSearchSyntax.parse!("foo: bar")
+    assert_equal And.new([Operator.new("from", "bob"), LooseWord.new("foo:bar")]), GmailSearchSyntax.parse!("from:bob foo:bar")
+  end
+
+  def test_a_stray_token_does_not_swallow_the_rest_of_the_query
+    assert_equal And.new([LooseWord.new("foo"), Operator.new("from", "bob")]), GmailSearchSyntax.parse!("foo ) from:bob")
+    assert_equal And.new([LooseWord.new("foo"), LooseWord.new("bar"), Operator.new("to", "ann")]), GmailSearchSyntax.parse!("foo : bar to:ann")
+  end
 end
