@@ -1,4 +1,5 @@
 require "test_helper"
+require "timeout"
 
 class GmailSearchSyntaxTest < Minitest::Test
   include GmailSearchSyntax::AST
@@ -210,6 +211,14 @@ class GmailSearchSyntaxTest < Minitest::Test
     ast = GmailSearchSyntax.parse!("-spam")
     assert_instance_of Not, ast
     assert_equal "spam", ast.child.value
+  end
+
+  def test_negation_right_after_an_opening_bracket
+    {"(-a b)" => "( -a b)", "{-a b}" => "{ -a b}", "c (-a)" => "c ( -a)", "from:(-a b)" => "from:( -a b)"}.each do |query, spaced|
+      assert_equal GmailSearchSyntax.parse!(spaced).inspect, GmailSearchSyntax.parse!(query).inspect
+      assert_includes GmailSearchSyntax.parse!(query).inspect, "#<Not"
+    end
+    refute_includes GmailSearchSyntax.parse!("(a)-b").inspect, "#<Not"
   end
 
   def test_embedded_hyphen_with_operator
@@ -905,5 +914,114 @@ class GmailSearchSyntaxTest < Minitest::Test
   def test_a_stray_token_does_not_swallow_the_rest_of_the_query
     assert_equal And.new([LooseWord.new("foo"), Operator.new("from", "bob")]), GmailSearchSyntax.parse!("foo ) from:bob")
     assert_equal And.new([LooseWord.new("foo"), LooseWord.new("bar"), Operator.new("to", "ann")]), GmailSearchSyntax.parse!("foo : bar to:ann")
+  end
+
+  def parse_with_time_limit(query)
+    Timeout.timeout(2) { GmailSearchSyntax.parse!(query) }
+  rescue Timeout::Error
+    flunk "Parsing #{query.inspect} does not terminate"
+  end
+
+  # "from:" with no value is the only node which may contain a nil
+  def refute_nil_in_tree(node, query)
+    refute_nil node, "Parsing #{query.inspect} put a nil into the tree"
+    case node
+    when Operator then refute_nil_in_tree(node.value, query) unless node.value.nil?
+    when And, Or then node.operands.each { |operand| refute_nil_in_tree(operand, query) }
+    when Not then refute_nil_in_tree(node.child, query)
+    when Group then node.children.each { |child| refute_nil_in_tree(child, query) }
+    when Around then [node.left, node.right].each { |side| refute_nil_in_tree(side, query) }
+    end
+  end
+
+  def test_standalone_hyphen_is_word_separator
+    a_and_b = And.new([LooseWord.new("a"), LooseWord.new("b")])
+    assert_equal a_and_b, parse_with_time_limit("a - b")
+    assert_equal LooseWord.new("a"), parse_with_time_limit("- a")
+    assert_equal LooseWord.new("a"), parse_with_time_limit("a -")
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { parse_with_time_limit("-") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { parse_with_time_limit(" - - ") }
+  end
+
+  def test_random_queries_terminate_and_only_raise_our_own_errors
+    pieces = %w[- - ( ) { } " : + @ . , / \\ a b7 0 12 10M 2d 2024/01/01 é 日本 OR AND AROUND from: label:x size: foo: a@b.c] + [" ", " ", " ", "\n"]
+    random = Random.new(42)
+    5_000.times do
+      query = Array.new(random.rand(1..9)) { pieces.sample(random: random) }.join
+      begin
+        refute_nil_in_tree(parse_with_time_limit(query), query)
+      rescue GmailSearchSyntax::EmptyQueryError
+        next
+      rescue => e # does not catch the failed assertions
+        flunk "Parsing #{query.inspect} raised #{e.inspect}"
+      end
+    end
+  end
+
+  def test_leading_zeros_are_kept
+    assert_equal LooseWord.new("0612345678"), GmailSearchSyntax.parse!("0612345678")
+    assert_equal Operator.new("subject", "007"), GmailSearchSyntax.parse!("subject:007")
+    assert_equal LooseWord.new("bond:007"), GmailSearchSyntax.parse!("bond:007")
+    assert_equal LooseWord.new("00"), GmailSearchSyntax.parse!("00")
+  end
+
+  def test_numbers_without_leading_zeros_are_integers
+    assert_equal LooseWord.new(612), GmailSearchSyntax.parse!("612")
+    assert_equal LooseWord.new(0), GmailSearchSyntax.parse!("0")
+    assert_equal 3, GmailSearchSyntax.parse!("a AROUND 03 b").distance
+  end
+
+  def test_numbers_glued_through_colons_are_searched_as_typed
+    assert_equal LooseWord.new("10:30"), GmailSearchSyntax.parse!("10:30")
+    assert_equal LooseWord.new("09:05:00"), GmailSearchSyntax.parse!("09:05:00")
+    assert_equal LooseWord.new("2d:x"), GmailSearchSyntax.parse!("2d:x")
+    assert_equal LooseWord.new("a@b.c:25"), GmailSearchSyntax.parse!("a@b.c:25")
+    assert_equal And.new([LooseWord.new("meet"), LooseWord.new("10:30")]), GmailSearchSyntax.parse!("meet 10:30")
+    assert_equal And.new([LooseWord.new(10), LooseWord.new(30)]), GmailSearchSyntax.parse!("10: 30")
+    assert_equal LooseWord.new(10), GmailSearchSyntax.parse!("10:")
+  end
+
+  def test_operators_with_a_missing_side_are_ignored
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal a, GmailSearchSyntax.parse!("a OR")
+    assert_equal a, GmailSearchSyntax.parse!("OR a")
+    assert_equal a, GmailSearchSyntax.parse!("a AROUND")
+    assert_equal a, GmailSearchSyntax.parse!("a AROUND 3")
+    assert_equal And.new([a, b]), GmailSearchSyntax.parse!("a ) AROUND b")
+    assert_equal Or.new([a, b]), GmailSearchSyntax.parse!("a AROUND OR b")
+    assert_equal Or.new([a, b]), GmailSearchSyntax.parse!("a OR OR b")
+    assert_equal Not.new(a), GmailSearchSyntax.parse!("-(a OR )")
+    assert_equal Not.new(a), GmailSearchSyntax.parse!("-+a")
+    # The parenthesis still has to close the group
+    assert_equal Or.new([And.new([a, b]), c]), GmailSearchSyntax.parse!("(a OR ) b OR c")
+    assert_equal Or.new([And.new([a, b]), c]), GmailSearchSyntax.parse!("(a -) b OR c")
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("-)") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("OR") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("AROUND") }
+  end
+
+  def test_chained_around_nests_to_the_left
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal Around.new(Around.new(a, 3, b), 2, c), GmailSearchSyntax.parse!("a AROUND 3 b AROUND 2 c")
+    assert_equal Around.new(a, 5, b), GmailSearchSyntax.parse!("a AROUND 3 AROUND b")
+  end
+
+  def test_around_inside_braces
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal Or.new([Around.new(a, 3, b), c]), GmailSearchSyntax.parse!("{a AROUND 3 b c}")
+  end
+
+  def test_operator_remembers_whether_its_value_was_quoted
+    quoted, unquoted = GmailSearchSyntax.parse!('from:"art"'), GmailSearchSyntax.parse!("from:art")
+    assert_predicate quoted, :quoted?
+    refute_predicate unquoted, :quoted?
+    refute_predicate GmailSearchSyntax.parse!('from:("art")'), :quoted?
+    refute_predicate GmailSearchSyntax.parse!("from:"), :quoted?
+    refute_predicate Operator.new("from", "art"), :quoted?
+
+    # Everything which worked with the value before should not notice
+    assert_equal "art", quoted.value
+    assert_equal unquoted, quoted
+    assert_equal unquoted.inspect, quoted.inspect
   end
 end

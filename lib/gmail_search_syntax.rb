@@ -27,6 +27,9 @@ module GmailSearchSyntax
 
   class EmptyQueryError < StandardError; end
 
+  # Raised when converting to SQL
+  class UnsupportedOperatorError < StandardError; end
+
   def self.parse!(query)
     tokens = Tokenizer.new(query).tokenize
     Parser.new(tokens).parse!

@@ -38,6 +38,10 @@ GmailSearchSyntax.parse!("from:amy@example.com")
 GmailSearchSyntax.parse!("from:amy OR from:bob")
 # => #<Or #<Operator from: "amy"> OR #<Operator from: "bob">>
 
+# Quoted operator values are plain strings too, but the operator remembers the quotes
+GmailSearchSyntax.parse!('from:"art"').quoted?
+# => true
+
 # Negation
 GmailSearchSyntax.parse!("dinner -movie")
 # => #<And #<StringToken "dinner"> AND #<Not #<StringToken "movie">>>
@@ -70,6 +74,8 @@ Size: `size:`, `larger:`, `smaller:`
 - Supports grouping with parentheses and braces
 - Recognizes emails, dates, quoted strings, and numbers
 - Minimal AST structure
+
+[GMAIL_BEHAVIOR.md](GMAIL_BEHAVIOR.md) describes what Gmail does with these queries in real life, and how `AROUND` should work. Converting `AROUND` to SQL raises `GmailSearchSyntax::UnsupportedOperatorError`, unless you [provide your own implementation](GMAIL_BEHAVIOR.md#provide-your-own-implementation).
 
 There is also a converter from the operators to SQL queries against an embedded SQLite database. This is meant more as an example than a fully-featured store, but it shows what's possible.
 

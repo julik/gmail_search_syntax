@@ -16,20 +16,26 @@ sql, params = visitor.to_query.to_sql
 generates the following SQL:
 
 ```sql
-SELECT DISTINCT m0.id 
-FROM messages AS m0 
-INNER JOIN message_addresses AS ma1 ON m0.id = ma1.message_id 
-INNER JOIN message_addresses AS ma3 ON m0.id = ma3.message_id 
-INNER JOIN message_labels AS ml ON m0.id = ml.message_id 
-INNER JOIN labels AS l ON ml.label_id = l.id 
-WHERE ((((ma1.address_type = ? OR ma1.address_type = ? OR ma1.address_type = ?) 
-         AND ma1.email_address = ?) 
-        OR ((ma3.address_type = ? OR ma3.address_type = ? OR ma3.address_type = ?) 
-            AND ma3.email_address = ?)) 
-       AND m0.subject LIKE ? 
-       AND m0.has_attachment = 1 
-       AND NOT l.name = ? 
-       AND m0.internal_date > ? 
+SELECT DISTINCT m0.id
+FROM messages AS m0
+WHERE ((m0.id IN (SELECT DISTINCT m0.id
+                  FROM messages AS m0
+                  INNER JOIN message_addresses AS ma1 ON m0.id = ma1.message_id
+                  WHERE ((ma1.address_type = ?)
+                         AND ma1.email_address = ?))
+        OR m0.id IN (SELECT DISTINCT m0.id
+                     FROM messages AS m0
+                     INNER JOIN message_addresses AS ma3 ON m0.id = ma3.message_id
+                     WHERE ((ma3.address_type = ?)
+                            AND ma3.email_address = ?)))
+       AND m0.subject LIKE ?
+       AND m0.has_attachment = 1
+       AND m0.id NOT IN (SELECT DISTINCT m0.id
+                         FROM messages AS m0
+                         INNER JOIN message_labels AS ml5 ON m0.id = ml5.message_id
+                         INNER JOIN labels AS l6 ON ml5.label_id = l6.id
+                         WHERE l6.name = ?)
+       AND m0.internal_date > ?
        AND m0.size_bytes > ?)
 ```
 
@@ -37,7 +43,7 @@ and bound parameters:
 
 ```
 [
-  "from", "cc", "bcc", "manager", "from", "cc", "bcc",
+  "from", "manager", "from",
   "boss", "%quarterly review%", "archived", "2024-01-01", 5242880
 ]
 ```
@@ -74,7 +80,7 @@ visitor.visit(ast)
 
 sql, params = visitor.to_query.to_sql
 # sql: "SELECT DISTINCT m.id FROM messages m ... WHERE ... m.internal_date > datetime('now', ?)"
-# params: ["from", "cc", "bcc", "amy@example.com", "-7 days"]
+# params: ["from", "amy@example.com", "-7 days"]
 ```
 
 The visitors implement:
@@ -82,19 +88,22 @@ The visitors implement:
 - **Parameterized queries**: All user input is bound via `?` placeholders
 - **Automatic table joins**: Joins required tables based on operators
 - **Nested conditions**: Properly handles AND/OR/NOT with parentheses
+- **Subqueries**: Everything negated becomes `NOT IN (SELECT ...)`, and the sides of an `OR` which need a join become `IN (SELECT ...)`, because a join would throw out messages with no labels, addresses or attachments
 - **Special operators**:
   - `from:me` / `to:me` → uses `current_user_email`
   - `in:anywhere` → no location filter
-  - `AROUND` → generates `(1 = 0)` no-op condition
+  - `in:sent` / `in:drafts` → the system labels named `SENT` and `DRAFT`, as in the Gmail API
+  - `in:`, `is:` and `has:` values are case-insensitive
+  - `AROUND` → raises `GmailSearchSyntax::UnsupportedOperatorError`, you have to [provide your own implementation](GMAIL_BEHAVIOR.md#provide-your-own-implementation)
 - **Date handling**:
-  - Converts dates from `YYYY/MM/DD` to `YYYY-MM-DD`
+  - Converts dates from `YYYY/MM/DD` and `MM/DD/YYYY` to `YYYY-MM-DD`
   - Parses relative times (`1y`, `2d`, `3m`) to database-specific datetime functions
 - **Size parsing**: Converts `10M`, `1G` to bytes
 
 ## Fuzzy Matching Limitations
 
 The current implementation does **not** support:
-- **AROUND operator** (proximity search) - generates no-op `(1 = 0)` condition
+- **AROUND operator** (proximity search) - raises `GmailSearchSyntax::UnsupportedOperatorError`
 - Full-text search with word distance calculations
 - Stemming or phonetic matching
 - Levenshtein distance / typo tolerance
@@ -155,7 +164,7 @@ CREATE TABLE messages (
 
 -- message_addresses
 -- Stores email addresses associated with messages (from, to, cc, bcc, delivered_to).
--- The `from:` and `to:` operators search across `from`, `cc`, and `bcc` address types per Gmail specification.
+-- The `to:` operator searches across the `to`, `cc` and `bcc` address types. `from:` only looks at the sender, as Gmail does.
 
 CREATE TABLE message_addresses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

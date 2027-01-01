@@ -22,7 +22,7 @@ GmailSearchSyntax.parse!("Coxlee-Gammage")
 
 ### Space + Hyphen (Negation)
 
-When a hyphen is preceded by whitespace (or at the start of input), it functions as the **negation operator**.
+When a hyphen is preceded by whitespace or an opening bracket (or at the start of input), it functions as the **negation operator**.
 
 ```
 Coxlee -Gammage
@@ -71,25 +71,22 @@ Finds messages containing both "e" and "commerce".
 The fix is in the tokenizer (`lib/gmail_search_syntax/tokenizer.rb`). When encountering a `-` character:
 
 1. Check if there's a non-whitespace character following (potential negation or word separator)
-2. Check if there's whitespace (or nothing) preceding the hyphen
-3. If preceded by whitespace or at start of input: treat as negation operator (`:minus` token)
-4. If preceded by non-whitespace: skip the hyphen (acts as word separator, no token emitted)
+2. Check if there's whitespace, an opening bracket or nothing preceding the hyphen
+3. If preceded by whitespace, `(` or `{`, or at start of input: treat as negation operator (`:minus` token)
+4. If preceded by anything else: skip the hyphen (acts as word separator, no token emitted)
+5. If surrounded by whitespace, or alone at the start or the end (`a - b`, `-`): skip the hyphen as well
 
 ```ruby
 when "-"
   next_char = peek_char
   prev_char = @position > 0 ? @input[@position - 1] : nil
 
-  if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /\s/)
-    # Negation: preceded by whitespace or at start, followed by non-whitespace
+  if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /[\s({]/)
+    # Negation: preceded by whitespace, an opening bracket or at start, followed by non-whitespace
     add_token(:minus, char)
-    advance
-  elsif prev_char && prev_char !~ /\s/
-    # Embedded hyphen: preceded by non-whitespace - skip as word separator
-    advance
-  else
-    read_word
   end
+  # Any other hyphen is a word separator - skip it
+  advance
 ```
 
 ## Bug That Was Fixed

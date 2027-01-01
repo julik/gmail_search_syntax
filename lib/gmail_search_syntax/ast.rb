@@ -17,9 +17,20 @@ module GmailSearchSyntax
     class Operator < Node
       attr_reader :name, :value
 
-      def initialize(name, value)
+      def initialize(name, value, quoted: false)
         @name = name
         @value = value
+        @quoted = quoted
+      end
+
+      # Whether the value was in quotes: from:"art" as opposed to from:art
+      def quoted?
+        @quoted
+      end
+
+      # The quotes do not take part in comparisons, as they only tell how the value was typed
+      def attributes
+        [@name, @value]
       end
 
       def inspect

@@ -58,7 +58,7 @@ The `Parser` class implements a recursive descent parser that builds an AST from
 expression       → or_expression
 or_expression    → and_expression ( "OR" and_expression )*
 and_expression   → around_expr ( around_expr )* [ "AND" around_expr ]*
-around_expr      → unary_expr [ "AROUND" NUMBER? unary_expr ]
+around_expr      → unary_expr ( "AROUND" NUMBER? unary_expr )*
 unary_expr       → "-" primary | "+" primary | primary
 primary          → "(" expression ")" 
                  | "{" or_list "}"

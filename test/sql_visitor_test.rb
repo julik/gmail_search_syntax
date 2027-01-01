@@ -16,21 +16,21 @@ class SqlVisitorTest < Minitest::Test
     assert_includes sql, "INNER JOIN message_addresses"
     assert_includes sql, "address_type = ?"
     assert_includes sql, "email_address = ?"
-    assert_equal ["from", "cc", "bcc", "amy@example.com"], params
+    assert_equal ["from", "amy@example.com"], params
   end
 
   def test_from_with_prefix_match
     sql, params = parse_and_visit("from:amy@")
 
     assert_includes sql, "email_address LIKE ?"
-    assert_equal ["from", "cc", "bcc", "amy@%"], params
+    assert_equal ["from", "amy@%"], params
   end
 
   def test_from_with_suffix_match
     sql, params = parse_and_visit("from:@example.com")
 
     assert_includes sql, "email_address LIKE ?"
-    assert_equal ["from", "cc", "bcc", "%@example.com"], params
+    assert_equal ["from", "%@example.com"], params
   end
 
   def test_to_operator
@@ -80,7 +80,7 @@ class SqlVisitorTest < Minitest::Test
     sql, params = parse_and_visit("from:amy OR from:david")
 
     assert_includes sql, "OR"
-    assert_equal ["from", "cc", "bcc", "amy", "from", "cc", "bcc", "david"], params
+    assert_equal ["from", "amy", "from", "david"], params
   end
 
   def test_or_operator_uses_unique_table_aliases
@@ -105,14 +105,14 @@ class SqlVisitorTest < Minitest::Test
     sql, params = parse_and_visit("from:amy AND to:david")
 
     assert_includes sql, "AND"
-    assert_equal ["from", "cc", "bcc", "amy", "to", "cc", "bcc", "david"], params
+    assert_equal ["from", "amy", "to", "cc", "bcc", "david"], params
   end
 
   def test_implicit_and
     sql, params = parse_and_visit("from:amy to:david")
 
     assert_includes sql, "AND"
-    assert_equal ["from", "cc", "bcc", "amy", "to", "cc", "bcc", "david"], params
+    assert_equal ["from", "amy", "to", "cc", "bcc", "david"], params
   end
 
   def test_negation
@@ -288,14 +288,19 @@ class SqlVisitorTest < Minitest::Test
 
     assert_includes sql, "NOT"
     assert_includes sql, "INNER JOIN message_addresses"
-    assert_equal ["from", "cc", "bcc", "spam@example.com"], params
+    assert_equal ["from", "spam@example.com"], params
   end
 
-  def test_around_operator_generates_noop
-    sql, params = parse_and_visit("holiday AROUND 10 vacation")
-
-    assert_includes sql, "(1 = 0)"
-    assert_equal [], params
+  def test_around_has_to_be_implemented_by_the_user
+    [
+      "holiday AROUND 10 vacation", "-(holiday AROUND 10 vacation)", "red AROUND 3 blue AROUND 3 green",
+      "dinner OR holiday AROUND 10 vacation", "subject:(holiday AROUND 10 vacation)", "from:(ann AROUND bob)", "label:{ann AROUND bob}"
+    ].each do |query|
+      [GmailSearchSyntax::SQLiteVisitor, GmailSearchSyntax::PostgresVisitor].each do |visitor_class|
+        error = assert_raises(GmailSearchSyntax::UnsupportedOperatorError, query) { visitor_class.new.visit(GmailSearchSyntax.parse!(query)) }
+        assert_match(/#{visitor_class} does not support AROUND.*provide your own implementation.*visit_around/, error.message)
+      end
+    end
   end
 
   def test_list_operator
@@ -338,7 +343,7 @@ class SqlVisitorTest < Minitest::Test
     sql, params = parse_and_visit("from:me", current_user_email: "test@example.com")
 
     assert_includes sql, "email_address = ?"
-    assert_equal ["from", "cc", "bcc", "test@example.com"], params
+    assert_equal ["from", "test@example.com"], params
   end
 
   def test_nested_conditions
