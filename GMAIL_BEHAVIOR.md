@@ -57,6 +57,7 @@ With 8 small messages, in January 2027. `test_finds_what_gmail_finds` has the sa
 | `label:a label:b` | Finds messages which have both |
 | `(label:a OR green)` | Also finds messages without labels |
 | `from:someone@example.com` | Only looks at the sender. A message with the address in Cc is **not** found |
+| `cc:someone@example.com` | Does find that message |
 | `in:INBOX` | Accepted in capitals |
 | `in:sent` | Finds messages you sent to yourself |
 | `after:MM/DD/YYYY` | The month goes first. Messages of that same day are found |

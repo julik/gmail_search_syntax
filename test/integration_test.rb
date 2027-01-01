@@ -799,6 +799,7 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[B], "label:Cora label:Notes"
     assert_finds %w[A B H], "(label:Cora OR green)"
     assert_finds [], "from:me+cc@example.com"
+    assert_finds %w[H], "cc:me+cc@example.com"
     assert_finds %w[D E F G H], "in:INBOX"
     assert_finds all, "in:sent"
     assert_finds %w[A B], "in:anywhere apple"
