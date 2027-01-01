@@ -209,7 +209,7 @@ module GmailSearchSyntax
     def visit_filename_operator(node)
       value = node.value.to_s
 
-      alias_name = @query.get_table_alias("attachments", "a")
+      alias_name = @query.get_table_alias("attachments")
       @query.add_join(alias_name, "INNER JOIN attachments AS #{alias_name} ON m0.id = #{alias_name}.message_id")
 
       if value.include?(".")

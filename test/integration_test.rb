@@ -806,4 +806,11 @@ class IntegrationTest < Minitest::Test
     end
     assert_finds %w[new], "after:2004/9/5"
   end
+
+  def test_several_filenames_in_one_query
+    replace_messages("both" => {files: %w[a.pdf b.txt]}, "one" => {files: %w[a.pdf]})
+
+    assert_finds %w[both], "filename:pdf filename:b.txt"
+    assert_finds %w[both one], "filename:(pdf OR txt)"
+  end
 end
