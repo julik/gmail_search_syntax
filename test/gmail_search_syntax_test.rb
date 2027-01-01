@@ -914,6 +914,18 @@ class GmailSearchSyntaxTest < Minitest::Test
     flunk "Parsing #{query.inspect} does not terminate"
   end
 
+  # "from:" with no value is the only node which may contain a nil
+  def refute_nil_in_tree(node, query)
+    refute_nil node, "Parsing #{query.inspect} put a nil into the tree"
+    case node
+    when Operator then refute_nil_in_tree(node.value, query) unless node.value.nil?
+    when And, Or then node.operands.each { |operand| refute_nil_in_tree(operand, query) }
+    when Not then refute_nil_in_tree(node.child, query)
+    when Group then node.children.each { |child| refute_nil_in_tree(child, query) }
+    when Around then [node.left, node.right].each { |side| refute_nil_in_tree(side, query) }
+    end
+  end
+
   def test_standalone_hyphen_is_word_separator
     a_and_b = And.new([LooseWord.new("a"), LooseWord.new("b")])
     assert_equal a_and_b, parse_with_time_limit("a - b")
@@ -929,10 +941,10 @@ class GmailSearchSyntaxTest < Minitest::Test
     5_000.times do
       query = Array.new(random.rand(1..9)) { pieces.sample(random: random) }.join
       begin
-        parse_with_time_limit(query)
+        refute_nil_in_tree(parse_with_time_limit(query), query)
       rescue GmailSearchSyntax::EmptyQueryError
         next
-      rescue => e
+      rescue => e # does not catch the failed assertions
         flunk "Parsing #{query.inspect} raised #{e.inspect}"
       end
     end
@@ -959,5 +971,24 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal And.new([LooseWord.new("meet"), LooseWord.new("10:30")]), GmailSearchSyntax.parse!("meet 10:30")
     assert_equal And.new([LooseWord.new(10), LooseWord.new(30)]), GmailSearchSyntax.parse!("10: 30")
     assert_equal LooseWord.new(10), GmailSearchSyntax.parse!("10:")
+  end
+
+  def test_operators_with_a_missing_side_are_ignored
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal a, GmailSearchSyntax.parse!("a OR")
+    assert_equal a, GmailSearchSyntax.parse!("OR a")
+    assert_equal a, GmailSearchSyntax.parse!("a AROUND")
+    assert_equal a, GmailSearchSyntax.parse!("a AROUND 3")
+    assert_equal And.new([a, b]), GmailSearchSyntax.parse!("a ) AROUND b")
+    assert_equal Or.new([a, b]), GmailSearchSyntax.parse!("a AROUND OR b")
+    assert_equal Or.new([a, b]), GmailSearchSyntax.parse!("a OR OR b")
+    assert_equal Not.new(a), GmailSearchSyntax.parse!("-(a OR )")
+    assert_equal Not.new(a), GmailSearchSyntax.parse!("-+a")
+    # The parenthesis still has to close the group
+    assert_equal Or.new([And.new([a, b]), c]), GmailSearchSyntax.parse!("(a OR ) b OR c")
+    assert_equal Or.new([And.new([a, b]), c]), GmailSearchSyntax.parse!("(a -) b OR c")
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("-)") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("OR") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("AROUND") }
   end
 end

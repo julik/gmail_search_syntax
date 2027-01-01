@@ -12,12 +12,7 @@ module GmailSearchSyntax
     end
 
     def parse!
-      children = []
-
-      until eof?
-        node = parse_expression
-        children << node if node
-      end
+      children = parse_until_closed_by(nil) { parse_expression }
 
       if children.empty?
         raise GmailSearchSyntax::EmptyQueryError, "Query cannot be empty"
@@ -48,6 +43,19 @@ module GmailSearchSyntax
       current_token.nil? || current_token.type == :eof
     end
 
+    # Collects nodes until the closing token. A token which nobody consumes (a closing
+    # bracket of the wrong kind, a dangling "OR") gets skipped, or we would never finish
+    def parse_until_closed_by(closing_type)
+      nodes = []
+      until eof? || current_token.type == closing_type
+        position_before = @position
+        node = yield
+        nodes << node if node
+        advance if @position == position_before
+      end
+      nodes
+    end
+
     def parse_expression
       parse_or_expression
     end
@@ -60,7 +68,9 @@ module GmailSearchSyntax
         operands << parse_and_expression
       end
 
-      (operands.length == 1) ? operands.first : AST::Or.new(operands)
+      # Nothing on one of the sides, as in "a OR"
+      operands.compact!
+      (operands.length > 1) ? AST::Or.new(operands) : operands.first
     end
 
     def parse_and_expression
@@ -99,6 +109,7 @@ module GmailSearchSyntax
         end
 
         right = parse_unary_expression
+        return left || right unless left && right
         return AST::Around.new(left, distance, right)
       end
 
@@ -106,18 +117,14 @@ module GmailSearchSyntax
     end
 
     def parse_unary_expression
-      if current_token&.type == :minus
+      negated = false
+      while current_token&.type == :minus || current_token&.type == :plus
+        negated = !negated if current_token.type == :minus
         advance
-        child = parse_primary_expression
-        return AST::Not.new(child)
       end
 
-      if current_token&.type == :plus
-        advance
-        return parse_primary_expression
-      end
-
-      parse_primary_expression
+      node = parse_primary_expression
+      (negated && node) ? AST::Not.new(node) : node
     end
 
     def parse_primary_expression
@@ -140,7 +147,7 @@ module GmailSearchSyntax
         text = glued_text(token)
         # A number with nothing glued to it stays an Integer
         AST::LooseWord.new((text == token.value.to_s) ? token.value : text)
-      else
+      when :colon
         advance
         nil
       end
@@ -148,14 +155,7 @@ module GmailSearchSyntax
 
     def parse_parentheses
       advance
-
-      children = []
-      while !eof? && current_token.type != :rparen
-        node = parse_expression
-        children << node if node
-        break if current_token.type == :rparen
-      end
-
+      children = parse_until_closed_by(:rparen) { parse_expression }
       advance if current_token&.type == :rparen
 
       (children.length == 1) ? children.first : AST::Group.new(children)
@@ -163,14 +163,7 @@ module GmailSearchSyntax
 
     def parse_braces
       advance
-
-      children = []
-      while !eof? && current_token.type != :rbrace
-        node = parse_unary_expression
-        children << node if node
-        break if current_token.type == :rbrace
-      end
-
+      children = parse_until_closed_by(:rbrace) { parse_unary_expression }
       advance if current_token&.type == :rbrace
 
       (children.length == 1) ? children.first : AST::Or.new(children)
