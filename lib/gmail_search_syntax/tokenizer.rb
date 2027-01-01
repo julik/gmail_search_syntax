@@ -64,13 +64,10 @@ module GmailSearchSyntax
           #                 "Coxlee -Gammage" → Coxlee AND NOT Gammage (space+hyphen = negation)
           if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /\s/)
             add_token(:minus, char)
-            advance
-          elsif prev_char && prev_char !~ /\s/
-            # Embedded hyphen (preceded by non-whitespace) - skip it as word separator
-            advance
-          else
-            read_word
           end
+          # Embedded hyphen (preceded by non-whitespace) - skip it as word separator.
+          # A hyphen standing on its own ("a - b") separates words just the same.
+          advance
         when "+"
           add_token(:plus, char)
           advance

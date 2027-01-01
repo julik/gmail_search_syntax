@@ -74,6 +74,7 @@ The fix is in the tokenizer (`lib/gmail_search_syntax/tokenizer.rb`). When encou
 2. Check if there's whitespace (or nothing) preceding the hyphen
 3. If preceded by whitespace or at start of input: treat as negation operator (`:minus` token)
 4. If preceded by non-whitespace: skip the hyphen (acts as word separator, no token emitted)
+5. If surrounded by whitespace, or alone at the start or the end (`a - b`, `-`): skip the hyphen as well
 
 ```ruby
 when "-"
@@ -83,13 +84,9 @@ when "-"
   if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /\s/)
     # Negation: preceded by whitespace or at start, followed by non-whitespace
     add_token(:minus, char)
-    advance
-  elsif prev_char && prev_char !~ /\s/
-    # Embedded hyphen: preceded by non-whitespace - skip as word separator
-    advance
-  else
-    read_word
   end
+  # Any other hyphen is a word separator - skip it
+  advance
 ```
 
 ## Bug That Was Fixed

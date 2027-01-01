@@ -1,4 +1,5 @@
 require "test_helper"
+require "timeout"
 
 class GmailSearchSyntaxTest < Minitest::Test
   include GmailSearchSyntax::AST
@@ -905,5 +906,35 @@ class GmailSearchSyntaxTest < Minitest::Test
   def test_a_stray_token_does_not_swallow_the_rest_of_the_query
     assert_equal And.new([LooseWord.new("foo"), Operator.new("from", "bob")]), GmailSearchSyntax.parse!("foo ) from:bob")
     assert_equal And.new([LooseWord.new("foo"), LooseWord.new("bar"), Operator.new("to", "ann")]), GmailSearchSyntax.parse!("foo : bar to:ann")
+  end
+
+  def parse_with_time_limit(query)
+    Timeout.timeout(2) { GmailSearchSyntax.parse!(query) }
+  rescue Timeout::Error
+    flunk "Parsing #{query.inspect} does not terminate"
+  end
+
+  def test_standalone_hyphen_is_word_separator
+    a_and_b = And.new([LooseWord.new("a"), LooseWord.new("b")])
+    assert_equal a_and_b, parse_with_time_limit("a - b")
+    assert_equal LooseWord.new("a"), parse_with_time_limit("- a")
+    assert_equal LooseWord.new("a"), parse_with_time_limit("a -")
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { parse_with_time_limit("-") }
+    assert_raises(GmailSearchSyntax::EmptyQueryError) { parse_with_time_limit(" - - ") }
+  end
+
+  def test_random_queries_terminate_and_only_raise_our_own_errors
+    pieces = %w[- - ( ) { } " : + @ . , / \\ a b7 0 12 10M 2d 2024/01/01 é 日本 OR AND AROUND from: label:x size: foo: a@b.c] + [" ", " ", " ", "\n"]
+    random = Random.new(42)
+    5_000.times do
+      query = Array.new(random.rand(1..9)) { pieces.sample(random: random) }.join
+      begin
+        parse_with_time_limit(query)
+      rescue GmailSearchSyntax::EmptyQueryError
+        next
+      rescue => e
+        flunk "Parsing #{query.inspect} raised #{e.inspect}"
+      end
+    end
   end
 end
