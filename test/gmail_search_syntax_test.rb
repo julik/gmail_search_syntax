@@ -991,4 +991,10 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("OR") }
     assert_raises(GmailSearchSyntax::EmptyQueryError) { GmailSearchSyntax.parse!("AROUND") }
   end
+
+  def test_chained_around_nests_to_the_left
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal Around.new(Around.new(a, 3, b), 2, c), GmailSearchSyntax.parse!("a AROUND 3 b AROUND 2 c")
+    assert_equal Around.new(a, 5, b), GmailSearchSyntax.parse!("a AROUND 3 AROUND b")
+  end
 end

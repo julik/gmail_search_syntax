@@ -99,7 +99,7 @@ module GmailSearchSyntax
     def parse_around_expression
       left = parse_unary_expression
 
-      if current_token&.type == :around
+      while current_token&.type == :around
         advance
         distance = 5
 
@@ -109,8 +109,7 @@ module GmailSearchSyntax
         end
 
         right = parse_unary_expression
-        return left || right unless left && right
-        return AST::Around.new(left, distance, right)
+        left = (left && right) ? AST::Around.new(left, distance, right) : left || right
       end
 
       left
