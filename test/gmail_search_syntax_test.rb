@@ -997,4 +997,18 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal Around.new(Around.new(a, 3, b), 2, c), GmailSearchSyntax.parse!("a AROUND 3 b AROUND 2 c")
     assert_equal Around.new(a, 5, b), GmailSearchSyntax.parse!("a AROUND 3 AROUND b")
   end
+
+  def test_operator_remembers_whether_its_value_was_quoted
+    quoted, unquoted = GmailSearchSyntax.parse!('from:"art"'), GmailSearchSyntax.parse!("from:art")
+    assert_predicate quoted, :quoted?
+    refute_predicate unquoted, :quoted?
+    refute_predicate GmailSearchSyntax.parse!('from:("art")'), :quoted?
+    refute_predicate GmailSearchSyntax.parse!("from:"), :quoted?
+    refute_predicate Operator.new("from", "art"), :quoted?
+
+    # Everything which worked with the value before should not notice
+    assert_equal "art", quoted.value
+    assert_equal unquoted, quoted
+    assert_equal unquoted.inspect, quoted.inspect
+  end
 end

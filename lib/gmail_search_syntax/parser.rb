@@ -177,8 +177,9 @@ module GmailSearchSyntax
         advance
         advance
 
+        quoted = current_token.type == :quoted_string
         value = parse_operator_value
-        return AST::Operator.new(operator_name, value)
+        return AST::Operator.new(operator_name, value, quoted: quoted)
       end
 
       advance

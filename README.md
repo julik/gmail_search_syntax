@@ -38,6 +38,10 @@ GmailSearchSyntax.parse!("from:amy@example.com")
 GmailSearchSyntax.parse!("from:amy OR from:bob")
 # => #<Or #<Operator from: "amy"> OR #<Operator from: "bob">>
 
+# Quoted operator values are plain strings too, but the operator remembers the quotes
+GmailSearchSyntax.parse!('from:"art"').quoted?
+# => true
+
 # Negation
 GmailSearchSyntax.parse!("dinner -movie")
 # => #<And #<StringToken "dinner"> AND #<Not #<StringToken "movie">>>
