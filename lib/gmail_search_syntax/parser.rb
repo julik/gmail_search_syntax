@@ -94,7 +94,7 @@ module GmailSearchSyntax
         distance = 5
 
         if current_token&.type == :number
-          distance = current_token.value
+          distance = current_token.value.to_i
           advance
         end
 

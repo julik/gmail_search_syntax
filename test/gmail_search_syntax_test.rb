@@ -937,4 +937,17 @@ class GmailSearchSyntaxTest < Minitest::Test
       end
     end
   end
+
+  def test_leading_zeros_are_kept
+    assert_equal LooseWord.new("0612345678"), GmailSearchSyntax.parse!("0612345678")
+    assert_equal Operator.new("subject", "007"), GmailSearchSyntax.parse!("subject:007")
+    assert_equal LooseWord.new("bond:007"), GmailSearchSyntax.parse!("bond:007")
+    assert_equal LooseWord.new("00"), GmailSearchSyntax.parse!("00")
+  end
+
+  def test_numbers_without_leading_zeros_are_integers
+    assert_equal LooseWord.new(612), GmailSearchSyntax.parse!("612")
+    assert_equal LooseWord.new(0), GmailSearchSyntax.parse!("0")
+    assert_equal 3, GmailSearchSyntax.parse!("a AROUND 03 b").distance
+  end
 end

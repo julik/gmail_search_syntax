@@ -126,6 +126,12 @@ module GmailSearchSyntax
       prev_token.type == :word && OPERATORS.include?(prev_token.value.downcase)
     end
 
+    # Phone numbers and postcodes may start with a 0, which an Integer can't carry
+    def number_from(digits)
+      integer = digits.to_i
+      (integer.to_s == digits) ? integer : digits
+    end
+
     # Read an operator value, which can include hyphens
     # Gmail treats label:foo-bar as operator "label" with value "foo-bar"
     def read_operator_value
@@ -169,8 +175,8 @@ module GmailSearchSyntax
       # Classify the value
       if /@/.match?(value)
         add_token(:email, value)
-      elsif /^\d+$/.match?(value)
-        add_token(:number, value.to_i)
+      elsif /\A\d+\z/.match?(value)
+        add_token(:number, number_from(value))
       elsif value =~ /^\d{4}\/\d{2}\/\d{2}$/ || value =~ /^\d{2}\/\d{2}\/\d{4}$/
         add_token(:date, value)
       elsif /^(\d+)([dmy])$/.match?(value)
@@ -251,8 +257,8 @@ module GmailSearchSyntax
         add_token(value.downcase.to_sym, value)
       elsif /@/.match?(value)
         add_token(:email, value)
-      elsif /^\d+$/.match?(value)
-        add_token(:number, value.to_i)
+      elsif /\A\d+\z/.match?(value)
+        add_token(:number, number_from(value))
       elsif value =~ /^\d{4}\/\d{2}\/\d{2}$/ || value =~ /^\d{2}\/\d{2}\/\d{4}$/
         add_token(:date, value)
       elsif /^(\d+)([dmy])$/.match?(value)
