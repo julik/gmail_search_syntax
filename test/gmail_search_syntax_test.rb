@@ -950,4 +950,14 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal LooseWord.new(0), GmailSearchSyntax.parse!("0")
     assert_equal 3, GmailSearchSyntax.parse!("a AROUND 03 b").distance
   end
+
+  def test_numbers_glued_through_colons_are_searched_as_typed
+    assert_equal LooseWord.new("10:30"), GmailSearchSyntax.parse!("10:30")
+    assert_equal LooseWord.new("09:05:00"), GmailSearchSyntax.parse!("09:05:00")
+    assert_equal LooseWord.new("2d:x"), GmailSearchSyntax.parse!("2d:x")
+    assert_equal LooseWord.new("a@b.c:25"), GmailSearchSyntax.parse!("a@b.c:25")
+    assert_equal And.new([LooseWord.new("meet"), LooseWord.new("10:30")]), GmailSearchSyntax.parse!("meet 10:30")
+    assert_equal And.new([LooseWord.new(10), LooseWord.new(30)]), GmailSearchSyntax.parse!("10: 30")
+    assert_equal LooseWord.new(10), GmailSearchSyntax.parse!("10:")
+  end
 end

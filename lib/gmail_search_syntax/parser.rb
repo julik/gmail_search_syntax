@@ -135,9 +135,11 @@ module GmailSearchSyntax
         advance
         AST::ExactWord.new(value)
       when :email, :number, :date, :relative_time
-        value = current_token.value
+        token = current_token
         advance
-        AST::LooseWord.new(value)
+        text = glued_text(token)
+        # A number with nothing glued to it stays an Integer
+        AST::LooseWord.new((text == token.value.to_s) ? token.value : text)
       else
         advance
         nil
