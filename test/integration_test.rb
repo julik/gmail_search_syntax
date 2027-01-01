@@ -744,4 +744,12 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[bob eve me], "subject:( -ann)"
     assert_finds %w[ann], "has:{drive youtube} OR subject:(ann)"
   end
+
+  def test_several_labels_in_one_query
+    replace_messages("both" => {labels: %w[Cora Notes]}, "one" => {labels: %w[Cora]}, "none" => {})
+
+    assert_finds %w[both], "label:Cora label:Notes"
+    assert_finds %w[both one], "label:{Cora Notes}"
+    assert_finds %w[both], "has:userlabels label:Notes"
+  end
 end

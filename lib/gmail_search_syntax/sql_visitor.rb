@@ -169,8 +169,8 @@ module GmailSearchSyntax
     def visit_label_operator(node)
       value = node.value.to_s
 
-      alias_name = @query.get_table_alias("message_labels", "ml")
-      label_alias = @query.get_table_alias("labels", "l")
+      alias_name = @query.get_table_alias("message_labels")
+      label_alias = @query.get_table_alias("labels")
 
       @query.add_join("#{alias_name}_#{label_alias}",
         "INNER JOIN message_labels AS #{alias_name} ON m0.id = #{alias_name}.message_id " \
@@ -197,8 +197,8 @@ module GmailSearchSyntax
         column_name = value.tr("-", "_")
         @query.add_condition("m0.has_#{column_name} = 1")
       when "userlabels"
-        alias_name = @query.get_table_alias("message_labels", "ml")
-        label_alias = @query.get_table_alias("labels", "l")
+        alias_name = @query.get_table_alias("message_labels")
+        label_alias = @query.get_table_alias("labels")
 
         @query.add_join("#{alias_name}_#{label_alias}_userlabels",
           "INNER JOIN message_labels AS #{alias_name} ON m0.id = #{alias_name}.message_id " \
