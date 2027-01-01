@@ -72,6 +72,9 @@ module GmailSearchSyntax
     private
 
     def visit_operator(node)
+      return if missing_value?(node.value)
+      return visit(spread_operator(node.name, node.value)) if node.value.is_a?(AST::Node)
+
       case node.name
       when "from", "to", "cc", "bcc", "deliveredto"
         visit_address_operator(node)
@@ -118,60 +121,27 @@ module GmailSearchSyntax
         ["delivered_to"]
       end
 
-      if node.value.is_a?(AST::Or) || node.value.is_a?(AST::And) || node.value.is_a?(AST::Group)
-        sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-        sub_visitor.visit(node.value)
-        sub_query = sub_visitor.to_query
+      value = node.value.to_s
+      value = @current_user_email if value == "me" && @current_user_email
 
-        alias_name = @query.get_table_alias("message_addresses", "ma#{@query.get_table_alias("message_addresses").gsub(/\D/, "")}")
-        @query.add_join(alias_name, "INNER JOIN message_addresses AS #{alias_name} ON m0.id = #{alias_name}.message_id")
+      alias_name = @query.get_table_alias("message_addresses", "ma#{@query.get_table_alias("message_addresses").gsub(/\D/, "")}")
+      @query.add_join(alias_name, "INNER JOIN message_addresses AS #{alias_name} ON m0.id = #{alias_name}.message_id")
 
-        address_type_conditions = address_types.map { |type| "#{alias_name}.address_type = ?" }
-        address_types.each { |type| @query.add_param(type) }
+      address_type_conditions = address_types.map { |type| "#{alias_name}.address_type = ?" }
+      address_types.each { |type| @query.add_param(type) }
 
-        email_conditions = sub_query.conditions.map { |cond| cond.gsub(/\bma\d+\.email_address\b/, "#{alias_name}.email_address") }
-        sub_query.params.each { |param| @query.add_param(param) }
+      email_condition = build_string_match_condition("#{alias_name}.email_address", value)
 
-        @query.add_condition("((#{address_type_conditions.join(" OR ")}) AND (#{email_conditions.join(" ")}))")
-      else
-        value = node.value.is_a?(String) ? node.value : node.value.value
-
-        value = @current_user_email if value == "me" && @current_user_email
-
-        alias_name = @query.get_table_alias("message_addresses", "ma#{@query.get_table_alias("message_addresses").gsub(/\D/, "")}")
-        @query.add_join(alias_name, "INNER JOIN message_addresses AS #{alias_name} ON m0.id = #{alias_name}.message_id")
-
-        address_type_conditions = address_types.map { |type| "#{alias_name}.address_type = ?" }
-        address_types.each { |type| @query.add_param(type) }
-
-        email_condition = build_string_match_condition("#{alias_name}.email_address", value)
-
-        @query.add_condition("((#{address_type_conditions.join(" OR ")}) AND #{email_condition})")
-      end
+      @query.add_condition("((#{address_type_conditions.join(" OR ")}) AND #{email_condition})")
     end
 
     def visit_subject_operator(node)
-      if node.value.is_a?(AST::Or) || node.value.is_a?(AST::And) || node.value.is_a?(AST::Group)
-        sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-        sub_visitor.visit(node.value)
-        sub_query = sub_visitor.to_query
-
-        subject_conditions = sub_query.conditions.map { |cond|
-          cond.gsub("messages_fts MATCH ?", "m0.subject LIKE ?")
-            .gsub("(1 = 1)", "m0.subject LIKE ?")
-        }
-        sub_query.params.each { |param| @query.add_param("%#{param}%") }
-
-        @query.add_condition("(#{subject_conditions.join(" ")})")
-      else
-        value = node.value.is_a?(String) ? node.value : node.value.value
-        @query.add_param("%#{value}%")
-        @query.add_condition("m0.subject LIKE ?")
-      end
+      @query.add_param("%#{node.value}%")
+      @query.add_condition("m0.subject LIKE ?")
     end
 
     def visit_date_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       date = parse_date(value)
       @query.add_param(date)
 
@@ -184,7 +154,7 @@ module GmailSearchSyntax
     end
 
     def visit_relative_date_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       modifier = parse_relative_time(value)
       @query.add_param(modifier)
 
@@ -197,7 +167,7 @@ module GmailSearchSyntax
     end
 
     def visit_label_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
 
       alias_name = @query.get_table_alias("message_labels", "ml")
       label_alias = @query.get_table_alias("labels", "l")
@@ -211,13 +181,13 @@ module GmailSearchSyntax
     end
 
     def visit_category_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       @query.add_param(value)
       @query.add_condition("m0.category = ?")
     end
 
     def visit_has_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
 
       case value
       when "attachment", "youtube", "drive", "document", "spreadsheet", "presentation"
@@ -245,13 +215,13 @@ module GmailSearchSyntax
     end
 
     def visit_list_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       condition = build_string_match_condition("m0.mailing_list", value)
       @query.add_condition(condition)
     end
 
     def visit_filename_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
 
       alias_name = @query.get_table_alias("attachments", "a")
       @query.add_join(alias_name, "INNER JOIN attachments AS #{alias_name} ON m0.id = #{alias_name}.message_id")
@@ -267,11 +237,11 @@ module GmailSearchSyntax
     end
 
     def visit_in_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
 
       case value
       when "anywhere"
-        nil
+        @query.add_condition("1 = 1")
       when "inbox"
         @query.add_condition("m0.in_inbox = 1")
       when "archive"
@@ -288,7 +258,7 @@ module GmailSearchSyntax
     end
 
     def visit_is_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
 
       case value
       when "important"
@@ -322,7 +292,7 @@ module GmailSearchSyntax
     end
 
     def visit_rfc822msgid_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       @query.add_param(value)
       @query.add_condition("m0.rfc822_message_id = ?")
     end
@@ -350,82 +320,69 @@ module GmailSearchSyntax
     end
 
     def visit_and(node)
-      conditions = []
-      node.operands.each do |operand|
-        sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-        sub_visitor.visit(operand)
-        sub_query = sub_visitor.to_query
-
-        sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
-        sub_query.params.each { |param| @query.add_param(param) }
-
-        conditions << if sub_query.conditions.length > 1
-          "(#{sub_query.conditions.join(" ")})"
-        else
-          sub_query.conditions.first
-        end
-      end
-
-      @query.add_condition("(#{conditions.join(" AND ")})")
+      add_joined_conditions(node.operands, " AND ")
     end
 
     def visit_or(node)
-      conditions = []
-      node.operands.each do |operand|
-        sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-        sub_visitor.visit(operand)
-        sub_query = sub_visitor.to_query
-
-        sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
-        sub_query.params.each { |param| @query.add_param(param) }
-
-        conditions << if sub_query.conditions.length > 1
-          "(#{sub_query.conditions.join(" ")})"
-        else
-          sub_query.conditions.first
-        end
-      end
-
-      @query.add_condition("(#{conditions.join(" OR ")})")
+      add_joined_conditions(node.operands, " OR ")
     end
 
     def visit_not(node)
-      sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-      sub_visitor.visit(node.child)
-      sub_query = sub_visitor.to_query
-
-      sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
-      sub_query.params.each { |param| @query.add_param(param) }
-
-      combined_condition = (sub_query.conditions.length > 1) ?
-        "(#{sub_query.conditions.join(" ")})" :
-        sub_query.conditions.first
-
-      @query.add_condition("NOT #{combined_condition}")
+      condition = condition_for(node.child)
+      @query.add_condition("NOT #{condition}") if condition
     end
 
     def visit_group(node)
       if node.children.length == 1
         visit(node.children.first)
       else
-        conditions = []
-        node.children.each do |child|
-          sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
-          sub_visitor.visit(child)
-          sub_query = sub_visitor.to_query
-
-          sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
-          sub_query.params.each { |param| @query.add_param(param) }
-
-          conditions << sub_query.conditions.join(" ")
-        end
-
-        @query.add_condition("(#{conditions.join(" AND ")})")
+        add_joined_conditions(node.children, " AND ")
       end
     end
 
     def visit_around(node)
       @query.add_condition("(1 = 0)")
+    end
+
+    def add_joined_conditions(nodes, joiner)
+      conditions = nodes.filter_map { |node| condition_for(node) }
+      @query.add_condition("(#{conditions.join(joiner)})") if conditions.any?
+    end
+
+    # Returns nil if the node does not limit the results: "from:" with nothing after it, or "()"
+    def condition_for(node)
+      sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
+      sub_visitor.visit(node)
+      sub_query = sub_visitor.to_query
+
+      sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
+      sub_query.params.each { |param| @query.add_param(param) }
+      sub_query.conditions.first
+    end
+
+    def missing_value?(value)
+      case value
+      when nil then true
+      when AST::And, AST::Or then value.operands.empty?
+      when AST::Group then value.children.empty?
+      else false
+      end
+    end
+
+    # Turns from:(a OR -b) into (from:a OR -from:b)
+    def spread_operator(name, node)
+      case node
+      when AST::LooseWord, AST::ExactWord
+        AST::Operator.new(name, node.value, quoted: node.is_a?(AST::ExactWord))
+      when AST::And, AST::Or
+        node.class.new(node.operands.map { |operand| spread_operator(name, operand) })
+      when AST::Group
+        AST::Group.new(node.children.map { |child| spread_operator(name, child) })
+      when AST::Not
+        AST::Not.new(spread_operator(name, node.child))
+      else
+        node
+      end
     end
 
     def build_string_match_condition(column_name, value)
@@ -482,7 +439,7 @@ module GmailSearchSyntax
   class PostgresVisitor < SQLiteVisitor
     # Override to use PostgreSQL's NOW() and INTERVAL syntax
     def visit_relative_date_operator(node)
-      value = node.value.is_a?(String) ? node.value : node.value.value
+      value = node.value.to_s
       interval = parse_relative_time_postgres(value)
       @query.add_param(interval)
 

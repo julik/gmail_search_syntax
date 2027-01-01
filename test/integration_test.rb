@@ -665,4 +665,83 @@ class IntegrationTest < Minitest::Test
     debug "Seeded ID 3: #{id3}"
     debug "Seeded ID 4: #{id4}"
   end
+
+  # The Postgres SQL differs only for older_than: and newer_than:, so SQLite can run the rest of it too
+  VISITORS = [GmailSearchSyntax::SQLiteVisitor, GmailSearchSyntax::PostgresVisitor]
+
+  # Replaces the random messages with known ones, the subject of each is also its ID
+  def replace_messages(messages)
+    @db.execute("DELETE FROM messages")
+    messages.each do |id, attributes|
+      columns = {body: "text", internal_date: "2024-01-01 10:00:00"}.merge(attributes.except(:addresses, :labels, :files), id: id, subject: id)
+      @db.execute("INSERT INTO messages (#{columns.keys.join(", ")}) VALUES (#{columns.map { "?" }.join(", ")})", columns.values)
+      attributes.fetch(:addresses, {}).each do |type, address|
+        @db.execute("INSERT INTO message_addresses (message_id, address_type, email_address) VALUES (?, ?, ?)", [id, type.to_s, address])
+      end
+      attributes.fetch(:labels, []).each do |name|
+        @db.execute("INSERT INTO message_labels (message_id, label_id) SELECT ?, id FROM labels WHERE name = ?", [id, name])
+      end
+      attributes.fetch(:files, []).each do |filename|
+        @db.execute("INSERT INTO attachments (message_id, filename) VALUES (?, ?)", [id, filename])
+      end
+    end
+  end
+
+  def assert_finds(expected_ids, query)
+    VISITORS.each do |visitor_class|
+      visitor = visitor_class.new(current_user_email: "me@example.com")
+      visitor.visit(GmailSearchSyntax.parse!(query))
+      sql, params = visitor.to_query.to_sql
+      assert_equal expected_ids.sort, @db.execute(sql, params).flatten.sort, "#{query} with #{visitor_class}: #{sql}"
+    end
+  end
+
+  def test_in_anywhere_does_not_limit_the_results
+    replace_messages("movie" => {in_trash: 1, in_inbox: 0}, "dinner" => {})
+
+    assert_finds %w[movie dinner], "in:anywhere"
+    assert_finds %w[movie], "in:anywhere movie"
+    assert_finds %w[movie], "movie in:anywhere"
+    assert_finds %w[movie dinner], "in:anywhere OR movie"
+    assert_finds [], "-in:anywhere"
+  end
+
+  def test_operators_with_numbers_for_values
+    replace_messages("5" => {addresses: {from: "5"}, labels: ["Cora"], files: ["5.pdf"], mailing_list: "5", category: "5"}, "other" => {})
+
+    %w[from:5 subject:5 filename:5 list:5 category:5].each { |query| assert_finds %w[5], query }
+    %w[label:5 to:5 rfc822msgid:5 before:5 older:5].each { |query| assert_finds [], query }
+    assert_finds %w[5 other], "after:2023"
+  end
+
+  def test_terms_with_nothing_to_search_for_are_ignored
+    replace_messages("movie" => {}, "dinner" => {})
+
+    GmailSearchSyntax::Parser::OPERATORS.each do |name|
+      assert_finds %w[movie dinner], "#{name}:"
+      assert_finds %w[movie dinner], "-#{name}:"
+      assert_finds %w[movie], "movie #{name}:"
+      assert_finds %w[movie], "movie OR #{name}:()"
+      assert_finds %w[movie dinner], "#{name}:{}"
+    end
+    assert_finds %w[movie dinner], "()"
+    assert_finds %w[movie], "() movie"
+  end
+
+  def test_grouped_values_apply_to_the_operator
+    replace_messages(
+      "ann" => {addresses: {from: "ann@example.com"}, labels: ["Cora"]},
+      "bob" => {addresses: {from: "bob@example.com"}, labels: ["Notes"]},
+      "eve" => {addresses: {from: "eve@example.com"}, body: "ann@example.com"},
+      "me" => {addresses: {from: "me@example.com"}, body: "ann bob"}
+    )
+
+    assert_finds %w[ann bob], "from:(ann@example.com OR bob@example.com)"
+    assert_finds %w[ann bob], "from:{ann@ bob@}"
+    assert_finds %w[me eve], "from:(me OR eve@)"
+    assert_finds %w[ann], "subject:(ann OR nobody)"
+    assert_finds [], "subject:(ann bob)"
+    assert_finds %w[bob eve me], "subject:( -ann)"
+    assert_finds %w[ann], "has:{drive youtube} OR subject:(ann)"
+  end
 end
