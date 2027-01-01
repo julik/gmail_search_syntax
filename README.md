@@ -75,6 +75,8 @@ Size: `size:`, `larger:`, `smaller:`
 - Recognizes emails, dates, quoted strings, and numbers
 - Minimal AST structure
 
+[GMAIL_BEHAVIOR.md](GMAIL_BEHAVIOR.md) describes what Gmail does with these queries in real life, and how `AROUND` should work. The SQL does not support `AROUND`.
+
 There is also a converter from the operators to SQL queries against an embedded SQLite database. This is meant more as an example than a fully-featured store, but it shows what's possible.
 
 ### Converting to SQL

@@ -773,7 +773,38 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[cora both bare], "-notes"
   end
 
-  # Checked against Gmail itself
+  # These are the results from a real Gmail account, see GMAIL_BEHAVIOR.md
+  def test_finds_what_gmail_finds
+    me = {from: "me@example.com", to: "me@example.com"}
+    @db.execute("INSERT OR IGNORE INTO labels (id, name, is_system_label) VALUES ('SENT', 'SENT', 1)")
+    replace_messages(
+      "A" => {body: "apple banana", labels: %w[SENT Cora], addresses: me, in_inbox: 0},
+      "B" => {body: "apple", labels: %w[SENT Cora Notes], addresses: me, in_inbox: 0},
+      "C" => {body: "banana", labels: %w[SENT Notes], addresses: me, in_inbox: 0},
+      "D" => {body: "call 0612345678", labels: %w[SENT], addresses: me},
+      "E" => {body: "call 612345678", labels: %w[SENT], addresses: me},
+      "F" => {body: "meet at 10:30", labels: %w[SENT], addresses: me},
+      "G" => {body: "room 30 seats 10", labels: %w[SENT], addresses: me},
+      "H" => {body: "red one two blue one two green", labels: %w[SENT], addresses: me.merge(cc: "me+cc@example.com")}
+    )
+    all = %w[A B C D E F G H]
+
+    assert_finds %w[A], "apple - banana"
+    assert_finds %w[C], "(-apple banana)"
+    assert_finds %w[A C D E F G H], "{-apple banana}"
+    assert_finds %w[A B], "(apple OR)"
+    assert_finds %w[D], "0612345678"
+    assert_finds %w[F], "10:30"
+    assert_finds %w[C D E F G H], "-label:Cora"
+    assert_finds %w[B], "label:Cora label:Notes"
+    assert_finds %w[A B H], "(label:Cora OR green)"
+    assert_finds [], "from:me+cc@example.com"
+    assert_finds %w[D E F G H], "in:INBOX"
+    assert_finds all, "in:sent"
+    assert_finds %w[A B], "in:anywhere apple"
+    assert_finds all, "from:"
+  end
+
   def test_from_looks_at_the_sender_only
     replace_messages(
       "sender" => {addresses: {from: "ann@example.com", to: "bob@example.com"}},

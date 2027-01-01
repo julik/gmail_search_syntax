@@ -21,12 +21,12 @@ FROM messages AS m0
 WHERE ((m0.id IN (SELECT DISTINCT m0.id
                   FROM messages AS m0
                   INNER JOIN message_addresses AS ma1 ON m0.id = ma1.message_id
-                  WHERE ((ma1.address_type = ? OR ma1.address_type = ? OR ma1.address_type = ?)
+                  WHERE ((ma1.address_type = ?)
                          AND ma1.email_address = ?))
         OR m0.id IN (SELECT DISTINCT m0.id
                      FROM messages AS m0
                      INNER JOIN message_addresses AS ma3 ON m0.id = ma3.message_id
-                     WHERE ((ma3.address_type = ? OR ma3.address_type = ? OR ma3.address_type = ?)
+                     WHERE ((ma3.address_type = ?)
                             AND ma3.email_address = ?)))
        AND m0.subject LIKE ?
        AND m0.has_attachment = 1
@@ -43,7 +43,7 @@ and bound parameters:
 
 ```
 [
-  "from", "cc", "bcc", "manager", "from", "cc", "bcc",
+  "from", "manager", "from",
   "boss", "%quarterly review%", "archived", "2024-01-01", 5242880
 ]
 ```
@@ -80,7 +80,7 @@ visitor.visit(ast)
 
 sql, params = visitor.to_query.to_sql
 # sql: "SELECT DISTINCT m.id FROM messages m ... WHERE ... m.internal_date > datetime('now', ?)"
-# params: ["from", "cc", "bcc", "amy@example.com", "-7 days"]
+# params: ["from", "amy@example.com", "-7 days"]
 ```
 
 The visitors implement:
@@ -94,7 +94,7 @@ The visitors implement:
   - `in:anywhere` → no location filter
   - `in:sent` / `in:drafts` → the system labels named `SENT` and `DRAFT`, as in the Gmail API
   - `in:`, `is:` and `has:` values are case-insensitive
-  - `AROUND` → generates `(1 = 0)` no-op condition
+  - `AROUND` → generates `(1 = 0)` no-op condition, so it finds nothing, and everything when negated. See [GMAIL_BEHAVIOR.md](GMAIL_BEHAVIOR.md#around) for what it should do
 - **Date handling**:
   - Converts dates from `YYYY/MM/DD` and `MM/DD/YYYY` to `YYYY-MM-DD`
   - Parses relative times (`1y`, `2d`, `3m`) to database-specific datetime functions
