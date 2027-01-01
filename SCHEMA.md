@@ -16,20 +16,26 @@ sql, params = visitor.to_query.to_sql
 generates the following SQL:
 
 ```sql
-SELECT DISTINCT m0.id 
-FROM messages AS m0 
-INNER JOIN message_addresses AS ma1 ON m0.id = ma1.message_id 
-INNER JOIN message_addresses AS ma3 ON m0.id = ma3.message_id 
-INNER JOIN message_labels AS ml ON m0.id = ml.message_id 
-INNER JOIN labels AS l ON ml.label_id = l.id 
-WHERE ((((ma1.address_type = ? OR ma1.address_type = ? OR ma1.address_type = ?) 
-         AND ma1.email_address = ?) 
-        OR ((ma3.address_type = ? OR ma3.address_type = ? OR ma3.address_type = ?) 
-            AND ma3.email_address = ?)) 
-       AND m0.subject LIKE ? 
-       AND m0.has_attachment = 1 
-       AND NOT l.name = ? 
-       AND m0.internal_date > ? 
+SELECT DISTINCT m0.id
+FROM messages AS m0
+WHERE ((m0.id IN (SELECT DISTINCT m0.id
+                  FROM messages AS m0
+                  INNER JOIN message_addresses AS ma1 ON m0.id = ma1.message_id
+                  WHERE ((ma1.address_type = ? OR ma1.address_type = ? OR ma1.address_type = ?)
+                         AND ma1.email_address = ?))
+        OR m0.id IN (SELECT DISTINCT m0.id
+                     FROM messages AS m0
+                     INNER JOIN message_addresses AS ma3 ON m0.id = ma3.message_id
+                     WHERE ((ma3.address_type = ? OR ma3.address_type = ? OR ma3.address_type = ?)
+                            AND ma3.email_address = ?)))
+       AND m0.subject LIKE ?
+       AND m0.has_attachment = 1
+       AND m0.id NOT IN (SELECT DISTINCT m0.id
+                         FROM messages AS m0
+                         INNER JOIN message_labels AS ml5 ON m0.id = ml5.message_id
+                         INNER JOIN labels AS l6 ON ml5.label_id = l6.id
+                         WHERE l6.name = ?)
+       AND m0.internal_date > ?
        AND m0.size_bytes > ?)
 ```
 
@@ -82,6 +88,7 @@ The visitors implement:
 - **Parameterized queries**: All user input is bound via `?` placeholders
 - **Automatic table joins**: Joins required tables based on operators
 - **Nested conditions**: Properly handles AND/OR/NOT with parentheses
+- **Subqueries**: Everything negated becomes `NOT IN (SELECT ...)`, and the sides of an `OR` which need a join become `IN (SELECT ...)`, because a join would throw out messages with no labels, addresses or attachments
 - **Special operators**:
   - `from:me` / `to:me` → uses `current_user_email`
   - `in:anywhere` → no location filter

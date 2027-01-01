@@ -320,23 +320,33 @@ module GmailSearchSyntax
     end
 
     def visit_and(node)
-      add_joined_conditions(node.operands, " AND ")
+      add_conditions_of_all(node.operands)
     end
 
     def visit_or(node)
-      add_joined_conditions(node.operands, " OR ")
+      conditions = node.operands.filter_map do |operand|
+        sub_query = sub_query_for(operand)
+        next if sub_query.conditions.empty?
+        # The INNER JOIN of one side would throw out messages matching only the other side
+        sub_query.joins.any? ? add_sub_select("IN", sub_query) : merge_sub_query(sub_query)
+      end
+      @query.add_condition("(#{conditions.join(" OR ")})") if conditions.any?
     end
 
     def visit_not(node)
-      condition = condition_for(node.child)
-      @query.add_condition("NOT #{condition}") if condition
+      sub_query = sub_query_for(node.child)
+      return if sub_query.conditions.empty?
+      # "NOT l.name = ?" is true for every _other_ label of the message, and for a message with no labels
+      # there is no row to look at. The same goes for addresses and attachments. And if the column
+      # is NULL then so is the NOT. So find the messages which do match, and take the rest.
+      @query.add_condition(add_sub_select("NOT IN", sub_query))
     end
 
     def visit_group(node)
       if node.children.length == 1
         visit(node.children.first)
       else
-        add_joined_conditions(node.children, " AND ")
+        add_conditions_of_all(node.children)
       end
     end
 
@@ -344,20 +354,29 @@ module GmailSearchSyntax
       @query.add_condition("(1 = 0)")
     end
 
-    def add_joined_conditions(nodes, joiner)
-      conditions = nodes.filter_map { |node| condition_for(node) }
-      @query.add_condition("(#{conditions.join(joiner)})") if conditions.any?
+    def add_conditions_of_all(nodes)
+      sub_queries = nodes.map { |node| sub_query_for(node) }.reject { |sub_query| sub_query.conditions.empty? }
+      conditions = sub_queries.map { |sub_query| merge_sub_query(sub_query) }
+      @query.add_condition("(#{conditions.join(" AND ")})") if conditions.any?
     end
 
-    # Returns nil if the node does not limit the results: "from:" with nothing after it, or "()"
-    def condition_for(node)
+    # Has no conditions if the node does not limit the results: "from:" with nothing after it, or "()"
+    def sub_query_for(node)
       sub_visitor = self.class.new(current_user_email: @current_user_email, alias_counter: @query.alias_counter)
       sub_visitor.visit(node)
-      sub_query = sub_visitor.to_query
+      sub_visitor.to_query
+    end
 
+    def merge_sub_query(sub_query)
       sub_query.joins.each { |key, join_sql| @query.add_join(key, join_sql) }
       sub_query.params.each { |param| @query.add_param(param) }
       sub_query.conditions.first
+    end
+
+    def add_sub_select(in_or_not_in, sub_query)
+      sql, params = sub_query.to_sql
+      params.each { |param| @query.add_param(param) }
+      "m0.id #{in_or_not_in} (#{sql})"
     end
 
     def missing_value?(value)

@@ -752,4 +752,33 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[both one], "label:{Cora Notes}"
     assert_finds %w[both], "has:userlabels label:Notes"
   end
+
+  def test_negation_looks_at_all_rows_of_the_message
+    replace_messages(
+      "cora" => {labels: %w[Cora], addresses: {from: "ann@example.com"}, files: %w[a.pdf], category: "primary"},
+      "both" => {labels: %w[Cora Notes], addresses: {from: "ann@example.com", to: "bob@example.com"}, files: %w[a.pdf b.txt]},
+      "notes" => {labels: %w[Notes], addresses: {from: "bob@example.com"}, files: %w[b.txt], category: "social"},
+      "bare" => {body: nil}
+    )
+
+    assert_finds %w[notes bare], "-label:Cora"
+    assert_finds %w[notes], "label:Notes -label:Cora"
+    assert_finds %w[bare], "-(label:Cora OR label:Notes)"
+    assert_finds %w[cora notes bare], "-(label:Cora label:Notes)"
+    assert_finds %w[notes bare], "-from:ann@example.com"
+    assert_finds %w[notes bare], "-filename:pdf"
+    assert_finds %w[cora both], "-( -label:Cora)"
+    # NULL columns
+    assert_finds %w[both notes bare], "-category:primary"
+    assert_finds %w[cora both bare], "-notes"
+  end
+
+  def test_or_finds_messages_with_rows_for_one_side_only
+    replace_messages("label" => {labels: %w[Cora]}, "file" => {files: %w[a.pdf]}, "from" => {addresses: {from: "ann@"}}, "word" => {}, "other" => {})
+
+    assert_finds %w[label word], "label:Cora OR word"
+    assert_finds %w[label file from word], "{label:Cora filename:pdf from:ann@ subject:word}"
+    assert_finds %w[label], "label:Cora (word OR has:userlabels)"
+    assert_finds %w[file from other], "-{label:Cora word}"
+  end
 end
