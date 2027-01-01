@@ -511,11 +511,11 @@ class IntegrationTest < Minitest::Test
       message_id = row[0]
 
       addresses = @db.execute(
-        "SELECT email_address FROM message_addresses WHERE message_id = ? AND address_type IN ('from', 'cc', 'bcc')",
+        "SELECT email_address FROM message_addresses WHERE message_id = ? AND address_type = 'from'",
         [message_id]
       )
       assert addresses.any? { |addr| addr[0] == "alice@example.com" },
-        "Message #{message_id} should have alice@example.com in from/cc/bcc"
+        "Message #{message_id} should be from alice@example.com"
 
       subject = @db.get_first_value("SELECT subject FROM messages WHERE id = ?", [message_id])
       assert subject.downcase.include?("meeting"),
@@ -771,6 +771,19 @@ class IntegrationTest < Minitest::Test
     # NULL columns
     assert_finds %w[both notes bare], "-category:primary"
     assert_finds %w[cora both bare], "-notes"
+  end
+
+  # Checked against Gmail itself
+  def test_from_looks_at_the_sender_only
+    replace_messages(
+      "sender" => {addresses: {from: "ann@example.com", to: "bob@example.com"}},
+      "cc" => {addresses: {from: "bob@example.com", cc: "ann@example.com"}},
+      "bcc" => {addresses: {from: "bob@example.com", bcc: "ann@example.com"}}
+    )
+
+    assert_finds %w[sender], "from:ann@example.com"
+    assert_finds %w[cc bcc], "-from:ann@example.com"
+    assert_finds %w[cc bcc], "to:ann@example.com"
   end
 
   def test_or_finds_messages_with_rows_for_one_side_only

@@ -164,7 +164,7 @@ CREATE TABLE messages (
 
 -- message_addresses
 -- Stores email addresses associated with messages (from, to, cc, bcc, delivered_to).
--- The `from:` and `to:` operators search across `from`, `cc`, and `bcc` address types per Gmail specification.
+-- The `to:` operator searches across the `to`, `cc` and `bcc` address types. `from:` only looks at the sender, as Gmail does.
 
 CREATE TABLE message_addresses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -110,7 +110,7 @@ module GmailSearchSyntax
     def visit_address_operator(node)
       address_types = case node.name
       when "from"
-        ["from", "cc", "bcc"]
+        ["from"]
       when "to"
         ["to", "cc", "bcc"]
       when "cc"

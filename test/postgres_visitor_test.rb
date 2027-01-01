@@ -14,7 +14,7 @@ class PostgresVisitorTest < Minitest::Test
     assert_includes sql, "INNER JOIN message_addresses"
     assert_includes sql, "ma1.address_type = ?"
     assert_includes sql, "ma1.email_address = ?"
-    assert_equal ["from", "cc", "bcc", "alice@example.com"], params
+    assert_equal ["from", "alice@example.com"], params
   end
 
   def test_subject_operator
@@ -64,7 +64,7 @@ class PostgresVisitorTest < Minitest::Test
 
     assert_includes sql, "OR"
     assert_includes sql, ".email_address = ?"
-    assert_equal ["from", "cc", "bcc", "alice@example.com", "from", "cc", "bcc", "bob@example.com"], params
+    assert_equal ["from", "alice@example.com", "from", "bob@example.com"], params
   end
 
   def test_and_operator
@@ -73,7 +73,7 @@ class PostgresVisitorTest < Minitest::Test
     assert_includes sql, "AND"
     assert_includes sql, "ma1.email_address = ?"
     assert_includes sql, "m0.subject LIKE ?"
-    assert_equal ["from", "cc", "bcc", "alice@example.com", "%meeting%"], params
+    assert_equal ["from", "alice@example.com", "%meeting%"], params
   end
 
   def test_not_operator
@@ -81,7 +81,7 @@ class PostgresVisitorTest < Minitest::Test
 
     assert_includes sql, "NOT"
     assert_includes sql, "ma1.email_address = ?"
-    assert_equal ["from", "cc", "bcc", "spam@example.com"], params
+    assert_equal ["from", "spam@example.com"], params
   end
 
   def test_complex_query
@@ -90,7 +90,7 @@ class PostgresVisitorTest < Minitest::Test
     assert_includes sql, "ma1.email_address = ?"
     assert_includes sql, "m0.subject LIKE ?"
     assert_includes sql, "m0.has_attachment = 1"
-    assert_equal ["from", "cc", "bcc", "alice@example.com", "%meeting%"], params
+    assert_equal ["from", "alice@example.com", "%meeting%"], params
   end
 
   def test_label_operator
@@ -151,6 +151,6 @@ class PostgresVisitorTest < Minitest::Test
 
     assert_includes sql, "ma1.email_address = ?"
     assert_includes sql, "m0.internal_date > (NOW() - ?::interval)"
-    assert_equal ["from", "cc", "bcc", "alice@example.com", "7 days"], params
+    assert_equal ["from", "alice@example.com", "7 days"], params
   end
 end
