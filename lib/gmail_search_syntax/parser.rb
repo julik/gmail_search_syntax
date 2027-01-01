@@ -162,7 +162,7 @@ module GmailSearchSyntax
 
     def parse_braces
       advance
-      children = parse_until_closed_by(:rbrace) { parse_unary_expression }
+      children = parse_until_closed_by(:rbrace) { parse_around_expression }
       advance if current_token&.type == :rbrace
 
       (children.length == 1) ? children.first : AST::Or.new(children)

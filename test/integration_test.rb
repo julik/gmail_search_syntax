@@ -773,6 +773,26 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[cora both bare], "-notes"
   end
 
+  def test_around_with_the_implementation_from_the_documentation
+    example = File.read(File.expand_path("../GMAIL_BEHAVIOR.md", __dir__))[/```ruby\n(.*?)```/m, 1]
+    eval(example.sub("db.", "@db.")) # standard:disable Security/Eval
+    visitor_class = self.class.const_get(:MyVisitor)
+    replace_messages("near" => {body: "Red one two blue"}, "far" => {body: "blue one two three four red"}, "one" => {body: "red"})
+    find = ->(query) do
+      visitor = visitor_class.new
+      visitor.visit(GmailSearchSyntax.parse!(query))
+      @db.execute(*visitor.to_query.to_sql).flatten.sort
+    end
+
+    assert_equal %w[near], find.call("red AROUND 2 blue")
+    assert_equal %w[near], find.call("blue AROUND 2 red")
+    assert_equal [], find.call("red AROUND 1 blue")
+    assert_equal %w[far near], find.call("red AROUND 4 blue")
+    assert_equal %w[far one], find.call("-(red AROUND 2 blue)")
+    assert_equal %w[far near], find.call("three OR red AROUND 2 blue")
+    assert_raises(GmailSearchSyntax::UnsupportedOperatorError) { find.call("red AROUND 3 blue AROUND 3 green") }
+  end
+
   # These are the results from a real Gmail account, see GMAIL_BEHAVIOR.md
   def test_finds_what_gmail_finds
     me = {from: "me@example.com", to: "me@example.com"}

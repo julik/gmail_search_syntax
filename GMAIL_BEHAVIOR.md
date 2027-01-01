@@ -34,12 +34,38 @@ Whether Gmail counts the words in between, or the steps from one word to the oth
 
 | Query | Parser | SQL |
 |---|---|---|
-| `a AROUND 3 b` | `Around` | Finds nothing, as the condition is `(1 = 0)` |
-| `a AROUND 3 b AROUND 3 c` | Nested `Around` | Finds nothing |
-| `-(a AROUND 3 b)` | `Not` with an `Around` | Finds **everything**, being the opposite of nothing |
+| `a AROUND 3 b` | `Around` | Raises `GmailSearchSyntax::UnsupportedOperatorError` |
+| `a AROUND 3 b AROUND 3 c` | Nested `Around` | Raises |
+| `-(a AROUND 3 b)` | `Not` with an `Around` | Raises |
 | `"a AROUND 3 b"` | One `ExactWord`, **not** an `Around` | Searches for that literal text |
 
-`LIKE` can't measure the distance between words. With SQLite the way to go would be `NEAR(a b, 3)` of FTS5, and with Postgres `tsquery`, where `<N>` stands for an exact distance and in a fixed order, so you need one for every distance in both directions.
+### Provide your own implementation
+
+`LIKE` can't measure the distance between words, so this depends on what your database can do. Make a subclass of the visitor, and override `visit_around`. This one is for SQLite, and lets Ruby do the counting:
+
+```ruby
+class MyVisitor < GmailSearchSyntax::SQLiteVisitor
+  private
+
+  def visit_around(node)
+    words = [node.left, node.right].map do |operand|
+      raise GmailSearchSyntax::UnsupportedOperatorError, "AROUND only works with single words" unless operand.is_a?(GmailSearchSyntax::AST::LooseWord)
+      operand.value.to_s
+    end
+    2.times { [*words, node.distance].each { |param| @query.add_param(param) } }
+    @query.add_condition("(words_near(m0.subject, ?, ?, ?) OR words_near(m0.body, ?, ?, ?))")
+  end
+end
+
+db.create_function("words_near", 4) do |result, text, left, right, distance|
+  words = text.to_s.downcase.scan(/[[:alnum:]]+/)
+  lefts, rights = [left, right].map { |word| words.each_index.select { |i| words[i] == word.downcase } }
+  near = lefts.product(rights).any? { |a, b| a != b && (a - b).abs - 1 <= distance }
+  result.result = near ? 1 : 0
+end
+```
+
+It looks at every message, and does not do phrases or more than one `AROUND` in a row. For a lot of messages a full-text index is a better fit: `NEAR(a b, 3)` of FTS5 in SQLite, or `tsquery` in Postgres, where `<N>` stands for an exact distance and a fixed order, so you need one for every distance in both directions.
 
 ## Tried in a Gmail account
 

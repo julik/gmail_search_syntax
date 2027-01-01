@@ -94,7 +94,7 @@ The visitors implement:
   - `in:anywhere` → no location filter
   - `in:sent` / `in:drafts` → the system labels named `SENT` and `DRAFT`, as in the Gmail API
   - `in:`, `is:` and `has:` values are case-insensitive
-  - `AROUND` → generates `(1 = 0)` no-op condition, so it finds nothing, and everything when negated. See [GMAIL_BEHAVIOR.md](GMAIL_BEHAVIOR.md#around) for what it should do
+  - `AROUND` → raises `GmailSearchSyntax::UnsupportedOperatorError`, you have to [provide your own implementation](GMAIL_BEHAVIOR.md#provide-your-own-implementation)
 - **Date handling**:
   - Converts dates from `YYYY/MM/DD` and `MM/DD/YYYY` to `YYYY-MM-DD`
   - Parses relative times (`1y`, `2d`, `3m`) to database-specific datetime functions
@@ -103,7 +103,7 @@ The visitors implement:
 ## Fuzzy Matching Limitations
 
 The current implementation does **not** support:
-- **AROUND operator** (proximity search) - generates no-op `(1 = 0)` condition
+- **AROUND operator** (proximity search) - raises `GmailSearchSyntax::UnsupportedOperatorError`
 - Full-text search with word distance calculations
 - Stemming or phonetic matching
 - Levenshtein distance / typo tolerance

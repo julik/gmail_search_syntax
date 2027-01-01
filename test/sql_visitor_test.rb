@@ -291,11 +291,16 @@ class SqlVisitorTest < Minitest::Test
     assert_equal ["from", "spam@example.com"], params
   end
 
-  def test_around_operator_generates_noop
-    sql, params = parse_and_visit("holiday AROUND 10 vacation")
-
-    assert_includes sql, "(1 = 0)"
-    assert_equal [], params
+  def test_around_has_to_be_implemented_by_the_user
+    [
+      "holiday AROUND 10 vacation", "-(holiday AROUND 10 vacation)", "red AROUND 3 blue AROUND 3 green",
+      "dinner OR holiday AROUND 10 vacation", "subject:(holiday AROUND 10 vacation)", "from:(ann AROUND bob)", "label:{ann AROUND bob}"
+    ].each do |query|
+      [GmailSearchSyntax::SQLiteVisitor, GmailSearchSyntax::PostgresVisitor].each do |visitor_class|
+        error = assert_raises(GmailSearchSyntax::UnsupportedOperatorError, query) { visitor_class.new.visit(GmailSearchSyntax.parse!(query)) }
+        assert_match(/#{visitor_class} does not support AROUND.*provide your own implementation.*visit_around/, error.message)
+      end
+    end
   end
 
   def test_list_operator

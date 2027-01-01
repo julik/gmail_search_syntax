@@ -340,8 +340,11 @@ module GmailSearchSyntax
       end
     end
 
+    # LIKE can't tell how far apart words are, and how to find that out depends on the database.
+    # Finding nothing instead would turn into finding everything once it gets negated.
     def visit_around(node)
-      @query.add_condition("(1 = 0)")
+      raise UnsupportedOperatorError, "#{self.class} does not support AROUND. You have to provide your own implementation: " \
+        "make a subclass of it and override visit_around(node). See GMAIL_BEHAVIOR.md for what AROUND should do."
     end
 
     def join_labels

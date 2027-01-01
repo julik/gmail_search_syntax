@@ -1006,6 +1006,11 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal Around.new(a, 5, b), GmailSearchSyntax.parse!("a AROUND 3 AROUND b")
   end
 
+  def test_around_inside_braces
+    a, b, c = %w[a b c].map { |word| LooseWord.new(word) }
+    assert_equal Or.new([Around.new(a, 3, b), c]), GmailSearchSyntax.parse!("{a AROUND 3 b c}")
+  end
+
   def test_operator_remembers_whether_its_value_was_quoted
     quoted, unquoted = GmailSearchSyntax.parse!('from:"art"'), GmailSearchSyntax.parse!("from:art")
     assert_predicate quoted, :quoted?
