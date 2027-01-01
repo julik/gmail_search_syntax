@@ -425,7 +425,15 @@ module GmailSearchSyntax
     end
 
     def parse_date(value)
-      value.tr("/", "-")
+      # Gmail takes both 2004/04/16 and 04/16/2004
+      case value
+      when /\A(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})\z/
+        format("%s-%02d-%02d", $1, $2.to_i, $3.to_i)
+      when /\A(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\z/
+        format("%s-%02d-%02d", $3, $1.to_i, $2.to_i)
+      else
+        value.tr("/", "-")
+      end
     end
 
     def parse_relative_time(value)

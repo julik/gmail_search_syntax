@@ -96,7 +96,7 @@ The visitors implement:
   - `in:`, `is:` and `has:` values are case-insensitive
   - `AROUND` → generates `(1 = 0)` no-op condition
 - **Date handling**:
-  - Converts dates from `YYYY/MM/DD` to `YYYY-MM-DD`
+  - Converts dates from `YYYY/MM/DD` and `MM/DD/YYYY` to `YYYY-MM-DD`
   - Parses relative times (`1y`, `2d`, `3m`) to database-specific datetime functions
 - **Size parsing**: Converts `10M`, `1G` to bytes
 

@@ -796,4 +796,14 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[draft], "in:draft"
     assert_finds %w[draft other], "-in:sent"
   end
+
+  def test_dates_in_every_notation
+    replace_messages("old" => {internal_date: "2003-12-31 10:00:00"}, "new" => {internal_date: "2004-10-01 10:00:00"})
+
+    %w[2004/04/16 04/16/2004 2004/4/16 4/16/2004 2004-04-16].each do |date|
+      assert_finds %w[new], "after:#{date}"
+      assert_finds %w[old], "before:#{date}"
+    end
+    assert_finds %w[new], "after:2004/9/5"
+  end
 end
