@@ -167,16 +167,8 @@ module GmailSearchSyntax
     end
 
     def visit_label_operator(node)
-      value = node.value.to_s
-
-      alias_name = @query.get_table_alias("message_labels")
-      label_alias = @query.get_table_alias("labels")
-
-      @query.add_join("#{alias_name}_#{label_alias}",
-        "INNER JOIN message_labels AS #{alias_name} ON m0.id = #{alias_name}.message_id " \
-        "INNER JOIN labels AS #{label_alias} ON #{alias_name}.label_id = #{label_alias}.id")
-
-      @query.add_param(value)
+      label_alias = join_labels
+      @query.add_param(node.value.to_s)
       @query.add_condition("#{label_alias}.name = ?")
     end
 
@@ -189,21 +181,15 @@ module GmailSearchSyntax
     def visit_has_operator(node)
       value = node.value.to_s
 
-      case value
+      case value.downcase
       when "attachment", "youtube", "drive", "document", "spreadsheet", "presentation"
-        @query.add_condition("m0.has_#{value} = 1")
+        @query.add_condition("m0.has_#{value.downcase} = 1")
       when "yellow-star", "orange-star", "red-star", "purple-star", "blue-star", "green-star",
            "red-bang", "orange-guillemet", "yellow-bang", "green-check", "blue-info", "purple-question"
-        column_name = value.tr("-", "_")
+        column_name = value.downcase.tr("-", "_")
         @query.add_condition("m0.has_#{column_name} = 1")
       when "userlabels"
-        alias_name = @query.get_table_alias("message_labels")
-        label_alias = @query.get_table_alias("labels")
-
-        @query.add_join("#{alias_name}_#{label_alias}_userlabels",
-          "INNER JOIN message_labels AS #{alias_name} ON m0.id = #{alias_name}.message_id " \
-          "INNER JOIN labels AS #{label_alias} ON #{alias_name}.label_id = #{label_alias}.id")
-
+        label_alias = join_labels
         @query.add_condition("#{label_alias}.is_system_label = 0")
       when "nouserlabels"
         @query.add_condition("NOT EXISTS (SELECT 1 FROM message_labels AS ml " \
@@ -239,7 +225,7 @@ module GmailSearchSyntax
     def visit_in_operator(node)
       value = node.value.to_s
 
-      case value
+      case value.downcase
       when "anywhere"
         @query.add_condition("1 = 1")
       when "inbox"
@@ -252,6 +238,10 @@ module GmailSearchSyntax
         @query.add_condition("m0.in_spam = 1")
       when "trash"
         @query.add_condition("m0.in_trash = 1")
+      when "sent"
+        add_system_label_condition("SENT")
+      when "draft", "drafts"
+        add_system_label_condition("DRAFT")
       else
         raise "Unknown in: value: #{value}"
       end
@@ -260,7 +250,7 @@ module GmailSearchSyntax
     def visit_is_operator(node)
       value = node.value.to_s
 
-      case value
+      case value.downcase
       when "important"
         @query.add_condition("m0.is_important = 1")
       when "starred"
@@ -352,6 +342,23 @@ module GmailSearchSyntax
 
     def visit_around(node)
       @query.add_condition("(1 = 0)")
+    end
+
+    def join_labels
+      alias_name = @query.get_table_alias("message_labels")
+      label_alias = @query.get_table_alias("labels")
+
+      @query.add_join("#{alias_name}_#{label_alias}",
+        "INNER JOIN message_labels AS #{alias_name} ON m0.id = #{alias_name}.message_id " \
+        "INNER JOIN labels AS #{label_alias} ON #{alias_name}.label_id = #{label_alias}.id")
+      label_alias
+    end
+
+    # Sent messages and drafts have no column of their own, but the Gmail API has labels for them
+    def add_system_label_condition(name)
+      label_alias = join_labels
+      @query.add_param(name)
+      @query.add_condition("(#{label_alias}.name = ? AND #{label_alias}.is_system_label = 1)")
     end
 
     def add_conditions_of_all(nodes)

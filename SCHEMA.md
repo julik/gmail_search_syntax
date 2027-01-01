@@ -92,6 +92,8 @@ The visitors implement:
 - **Special operators**:
   - `from:me` / `to:me` → uses `current_user_email`
   - `in:anywhere` → no location filter
+  - `in:sent` / `in:drafts` → the system labels named `SENT` and `DRAFT`, as in the Gmail API
+  - `in:`, `is:` and `has:` values are case-insensitive
   - `AROUND` → generates `(1 = 0)` no-op condition
 - **Date handling**:
   - Converts dates from `YYYY/MM/DD` to `YYYY-MM-DD`

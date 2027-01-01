@@ -781,4 +781,19 @@ class IntegrationTest < Minitest::Test
     assert_finds %w[label], "label:Cora (word OR has:userlabels)"
     assert_finds %w[file from other], "-{label:Cora word}"
   end
+
+  def test_in_is_and_has_do_not_care_about_case
+    replace_messages("match" => {in_inbox: 1, is_starred: 1, has_drive: 1, has_red_bang: 1}, "other" => {in_inbox: 0})
+
+    %w[in:INBOX in:Inbox is:Starred has:DRIVE has:Red-Bang].each { |query| assert_finds %w[match], query }
+  end
+
+  def test_in_sent_and_in_drafts_use_the_system_labels
+    replace_messages("sent" => {labels: %w[SENT]}, "draft" => {labels: %w[DRAFT]}, "other" => {labels: %w[Cora]})
+
+    assert_finds %w[sent], "in:sent"
+    assert_finds %w[draft], "in:drafts"
+    assert_finds %w[draft], "in:draft"
+    assert_finds %w[draft other], "-in:sent"
+  end
 end
