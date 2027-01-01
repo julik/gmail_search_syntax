@@ -59,10 +59,10 @@ module GmailSearchSyntax
         when "-"
           next_char = peek_char
           prev_char = (@position > 0) ? @input[@position - 1] : nil
-          # Negation requires: non-whitespace follows AND (start of input OR whitespace precedes)
+          # Negation requires: non-whitespace follows AND (start of input, whitespace or an opening bracket precedes)
           # Gmail behavior: "Coxlee-Gammage" → Coxlee AND Gammage (hyphen is word separator)
           #                 "Coxlee -Gammage" → Coxlee AND NOT Gammage (space+hyphen = negation)
-          if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /\s/)
+          if next_char && next_char !~ /\s/ && (prev_char.nil? || prev_char =~ /[\s({]/)
             add_token(:minus, char)
           end
           # Embedded hyphen (preceded by non-whitespace) - skip it as word separator.

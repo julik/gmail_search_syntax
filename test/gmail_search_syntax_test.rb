@@ -213,6 +213,14 @@ class GmailSearchSyntaxTest < Minitest::Test
     assert_equal "spam", ast.child.value
   end
 
+  def test_negation_right_after_an_opening_bracket
+    {"(-a b)" => "( -a b)", "{-a b}" => "{ -a b}", "c (-a)" => "c ( -a)", "from:(-a b)" => "from:( -a b)"}.each do |query, spaced|
+      assert_equal GmailSearchSyntax.parse!(spaced).inspect, GmailSearchSyntax.parse!(query).inspect
+      assert_includes GmailSearchSyntax.parse!(query).inspect, "#<Not"
+    end
+    refute_includes GmailSearchSyntax.parse!("(a)-b").inspect, "#<Not"
+  end
+
   def test_embedded_hyphen_with_operator
     # Gmail keeps hyphens in operator values: from:mary-jane → operator with value "mary-jane"
     ast = GmailSearchSyntax.parse!("from:mary-jane")
